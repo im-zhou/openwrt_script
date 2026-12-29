@@ -6,7 +6,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=aic8800-usb-mcu1
-PKG_RELEASE:=1
+PKG_RELEASE:=3
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://github.com/shenmintao/aic8800d80.git
@@ -32,12 +32,19 @@ define KernelPackage/aic8800-usb-mcu1
   SUBMENU:=Wireless Drivers
   TITLE:=AIC8800 USB Wi-Fi support for legacy MCU1
   DEPENDS:=@USB_SUPPORT +kmod-cfg80211 +kmod-usb-core +kmod-btusb +aic8800-usb-mcu1-firmware \
+    +usb-modeswitch \
     +@DRIVER_11N_SUPPORT +@DRIVER_11AC_SUPPORT +@DRIVER_11AX_SUPPORT
   CONFLICTS:=kmod-aic8800-usb aic8800-usb-firmware
   FILES:= \
 	$(PKG_BUILD_DIR)/drivers/aic8800/aic_load_fw/aic_load_fw.ko \
 	$(PKG_BUILD_DIR)/drivers/aic8800/aic8800_fdrv/aic8800_usb_fdrv.ko
   AUTOLOAD:=$(call AutoProbe,aic_load_fw aic8800_usb_fdrv)
+endef
+
+define KernelPackage/aic8800-usb-mcu1/install
+	$(INSTALL_DIR) $(1)/etc/init.d $(1)/etc/hotplug.d/usb
+	$(INSTALL_BIN) ./procd/$(PKG_NAME) $(1)/etc/init.d/$(PKG_NAME)
+	$(LN) ../../init.d/$(PKG_NAME) $(1)/etc/hotplug.d/usb/19-$(PKG_NAME)
 endef
 
 # Rename four USB exports shared with the upstream SDIO BSP.

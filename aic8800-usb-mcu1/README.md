@@ -48,6 +48,20 @@ LEDE 原包使用的 Radxa 源码主要用于现有 PCIe、SDIO 和较新的 USB
   - 删除驱动读取固件时自动追加芯片子目录的逻辑。
   - 关闭大量不影响运行的启动信息日志。
 
+## AIC MSC 模式切换
+
+部分网卡插入后先枚举为 `a69c:5721`。如果 `usbmode` 在 SCSI 扫描完成前执行 `StandardEject`，`usb-storage` 会提前解绑，可能只看到 `scsi host`，看不到磁盘容量，设备也停在 `5721`。
+
+从 r3 起，驱动包保留 `usb-modeswitch` 依赖，由目标固件提供 USB 存储支持。树莓派 4、H29K 和 x86-64 的 LEDE 6.18 默认内核已内置该功能。移植到未内置 USB 存储支持的平台时，请在固件配置中选中 `kmod-usb-storage`。
+
+包内的 `procd/aic8800-usb-mcu1` 安装为 `/etc/init.d/aic8800-usb-mcu1`，并通过软链接复用同一份脚本。
+
+- 热插拔时，`/etc/hotplug.d/usb/19-aic8800-usb-mcu1` 只在 `a69c:5721` 的 USB 设备添加事件上等待。脚本从该设备的 sysfs 目录检查磁盘扇区数，容量大于零后返回，由原来的 `20-usb_mode` 继续切换。
+- 开机时，`S19aic8800-usb-mcu1` 在 `S20usbmode` 前同步检查已插入的设备。每只设备最多等待 5 秒，拔出、切换或超时都会放行。超时不会强制复位设备。
+- 原有的延迟无线检查仅对绑定 `aic8800_usb_fdrv` 且已启用、未就绪、没有正在执行配置的无线设备尝试一次 down/up。
+
+本包保留系统的 `/etc/usb-mode.json` 和 `usbmode` 服务。目标固件需包含 `a69c:5721` 的 `StandardEject` 规则。手工执行 `usbmode -s` 会绕过等待。
+
 ## 已关闭的日志
 
 这些输出只是正常启动过程中的状态或配置表 dump，关闭后不会跳过配置解析、功率设置或固件命令发送：
@@ -66,28 +80,43 @@ LEDE 原包使用的 Radxa 源码主要用于现有 PCIe、SDIO 和较新的 USB
 
 ## 配置和单独编译
 
-在脚本仓库根目录运行以下命令。第一条会按 RPi4 的配置更新 LEDE 和 feeds 并重新生成 .config。
+如果已用本仓库编译过树莓派 4 固件，请在编译机的 `openwrt_script` 根目录执行以下命令。只更新外层脚本仓库，复用原有的 LEDE 源码、feeds、工具链和内核构建目录。
 
-    bash rpi4.sh --config-only
+```bash
+(
+    set -e
+    git pull --ff-only origin master
     cd lede-rpi4
-    make package/kernel/aic8800-usb-mcu1/clean
-    make package/kernel/aic8800-usb-mcu1/compile -j1 V=s
+    pkg=package/kernel/aic8800-usb-mcu1
+    test -s .config
+    test "$pkg" -ef ../aic8800-usb-mcu1
+    make defconfig
+    grep -E '^CONFIG_PACKAGE_kmod-aic8800-usb-mcu1=[ym]$' .config
+    make "$pkg/clean"
+    make "$pkg/compile" -j1 V=s
+    find bin -type f \( -name '*aic8800-usb-mcu1*.apk' -o -name '*aic8800-usb-mcu1*.ipk' \)
+)
+```
 
-完整构建在仓库根目录运行 bash rpi4.sh。脚本在 package/kernel 下创建同名软链接。旧版本覆盖过的文件通过校验后会自动恢复。若校验失败，请先检查旧包目录中的本地修改。
+`make defconfig` 会根据现有 `.config` 补齐包依赖。若包目录缺失，在 `lede-rpi4` 里执行 `ln -s ../../../aic8800-usb-mcu1 package/kernel/aic8800-usb-mcu1` 后重试。若目录已经存在但指向其他位置，先核对本地修改。若配置检查未通过，请用 `make menuconfig` 检查包选择。
+
+给现有系统升级内核模块时，请使用编译当前固件的同一份 LEDE 源码和内核配置，确认内核 ABI 匹配。首次配置可在仓库根目录运行 `bash build_rpi4.sh --config-only`，该命令会更新 LEDE 和 feeds 并重新生成 `.config`。完整构建使用 `bash build_rpi4.sh`。
 
 手动接入其他 LEDE 树时，将整个 aic8800-usb-mcu1 目录复制或链接到 package/kernel/ 下。通过 make menuconfig 取消原版 kmod-aic8800-usb 和 aic8800-usb-firmware，再选择 kmod-aic8800-usb-mcu1。配套的 aic8800-usb-mcu1-firmware 会自动选中。两套 USB 包不能同时安装。
-
-补丁由 LEDE 自动应用。procd/aic8800 保留为可选示例，不随驱动自动安装。
 
 ## 验证
 
 安装后可检查模块、网卡和固件路径：
 
 ```bash
+ls -l /etc/hotplug.d/usb/19-aic8800-usb-mcu1 /etc/rc.d/S19aic8800-usb-mcu1
+logread | grep -E 'aic8800-usb-mcu1:|idVendor=a69c'
 lsmod | grep aic8800
 iw dev
 dmesg | grep -Ei 'aic|firmware|usb'
 ```
+
+这款 MCU1 设备的预期顺序为 `a69c:5721` → `MSC ready` → `a69c:8d80` → `a69c:8d81`。切换完成后虚拟磁盘消失，`iw dev` 应出现新的无线接口。
 
 正常情况下，USB 固件应从以下目录读取：
 

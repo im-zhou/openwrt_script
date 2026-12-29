@@ -1,0 +1,136 @@
+#!/bin/sh /etc/rc.common
+
+SERVICE_NAME="aic8800-usb-mcu1"
+
+log_msg() {
+	logger -t "$SERVICE_NAME" "$*"
+}
+
+# usbmode 的 StandardEject 会先解绑 usb-storage。只等待这只设备的磁盘，
+# 不抢占接口，也不自行发送第二次弹出命令。
+wait_msc() {
+	local dev="$1" vendor product size sectors left=5
+
+	while [ -r "$dev/idVendor" ] && [ -r "$dev/idProduct" ]; do
+		read -r vendor < "$dev/idVendor" && [ "$vendor" = a69c ] || return 0
+		read -r product < "$dev/idProduct" && [ "$product" = 5721 ] || return 0
+		for size in "$dev"/*:*/host*/target*/*/block/*/size; do
+			[ -r "$size" ] && read -r sectors < "$size" && [ "$sectors" -gt 0 ] || continue
+			log_msg "${dev##*/} MSC ready ($sectors sectors), continuing to usbmode"
+			return 0
+		done
+		if [ "$left" -eq 0 ]; then
+			log_msg "${dev##*/} MSC not ready after 5s, continuing to usbmode"
+			return 0
+		fi
+		sleep 1
+		left=$((left - 1))
+	done
+}
+
+# hotplug-call 按文件名依次加载脚本。必须同步等到磁盘就绪再进入 20-usb_mode。
+if [ "$HOTPLUG_TYPE" = usb ]; then
+	case "$ACTION:$DEVTYPE:$PRODUCT" in
+		add:usb_device:a69c/5721/*) wait_msc "/sys$DEVPATH" ;;
+	esac
+	return 0
+fi
+
+START=19
+STOP=10
+USE_PROCD=1
+START_DELAY=15
+
+# 按无线配置的 sysfs 路径匹配已绑定的 AIC 网卡。
+is_aic_radio() {
+	local intf usb
+	[ -n "$1" ] || return 1
+	for intf in /sys/bus/usb/drivers/aic8800_usb_fdrv/*:*; do
+		[ -L "$intf" ] || continue
+		usb="$(readlink -f "$intf")" || continue
+		case "${usb%/*}" in
+			*/"$1") return 0 ;;
+		esac
+	done
+	return 1
+}
+
+run_once() {
+	local status devices device is_up disabled pending path device_json reload_devices
+
+	sleep "$START_DELAY"
+
+	status="$(ubus call network.wireless status 2>/dev/null)" || {
+		log_msg "failed to get wireless status; nothing was changed"
+		return 1
+	}
+
+	json_load "$status" || {
+		log_msg "failed to parse wireless status; nothing was changed"
+		return 1
+	}
+
+	json_get_keys devices
+	if [ -z "$devices" ]; then
+		log_msg "no Wi-Fi devices found; nothing was changed"
+		return 0
+	fi
+
+	reload_devices=""
+	for device in $devices; do
+		json_select "$device"
+		json_get_var is_up up
+		json_get_vars disabled pending
+		path=""
+		if json_select config 2>/dev/null; then
+			json_get_var path path
+			json_select ..
+		fi
+		json_select ..
+
+		if [ "$is_up" = 0 ] && [ "$disabled" != 1 ] && [ "$pending" != 1 ] && is_aic_radio "$path"; then
+			reload_devices="$reload_devices $device"
+		fi
+	done
+
+	if [ -z "$reload_devices" ]; then
+		return 0
+	fi
+
+	for device in $reload_devices; do
+		device_json="{\"device\":\"$device\"}"
+		log_msg "$device is not up; restarting it"
+		ubus call network.wireless down "$device_json" >/dev/null 2>&1 || \
+			log_msg "$device down command failed"
+	done
+
+	sleep 1
+
+	for device in $reload_devices; do
+		device_json="{\"device\":\"$device\"}"
+		if ubus call network.wireless up "$device_json" >/dev/null 2>&1; then
+			log_msg "$device down/up completed"
+		else
+			log_msg "$device up command failed"
+		fi
+	done
+}
+
+start_service() {
+	local dev
+
+	# 冷启动时设备可能已经插好，在 S20usbmode 前同步检查。
+	for dev in /sys/bus/usb/devices/*; do
+		wait_msc "$dev"
+	done
+
+	procd_open_instance
+	procd_set_param command "/etc/init.d/$SERVICE_NAME" run_once
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_set_param term_timeout 2
+	procd_close_instance
+}
+
+EXTRA_COMMANDS="run_once"
+EXTRA_HELP="\trun_once\tRun the delayed one-time AIC8800 Wi-Fi status check"
