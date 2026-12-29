@@ -2,6 +2,8 @@
 # 由设备脚本加载，每次只构建当前设备。
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 URL=https://github.com/coolsnowwolf/lede.git
+# QMODEM_URL=https://github.com/FUjr/QModem
+QMODEM_URL=https://github.com/im-zhou/QModem
 LAN_IP=192.168.105.1
 APP=feeds/luci/applications/luci-app-openclash
 
@@ -16,16 +18,9 @@ DROP=(
     ddns-scripts_dnspod luci-app-nlbwmon luci-app-vlmcsd luci-app-vsftpd luci-app-ssr-plus
 )
 OPTIONS=(CONFIG_TARGET_KERNEL_PARTSIZE=64 CONFIG_BUSYBOX_CUSTOM=y '# CONFIG_BUSYBOX_CONFIG_DMESG is not set')
-QMODEM=(qmodem luci-app-qmodem luci-app-qmodem-sms)
+QMODEM=(qmodem luci-app-qmodem luci-app-qmodem-sms kmod-qmi_wwan_{q,f,s})
+QMI_DRIVERS=(quectel_QMI_WWAN fibocom_QMI_WWAN simcom_QMI_WWAN)
 DISK_IMAGES=(CONFIG_TARGET_ROOTFS_EXT4FS=y CONFIG_TARGET_ROOTFS_SQUASHFS=y CONFIG_TARGET_IMAGES_GZIP=y)
-
-disable_vendor_driver(){
-  # APPLY:: disable vendor driver
-  sed -i.bak -E 's/^(CONFIG_PACKAGE_(kmod-qmi_wwan_[qfs]|qmodem_INCLUDE_vendor-qmi-wwan))=[ym]$/# \1 is not set/;s/^# (CONFIG_PACKAGE_qmodem_INCLUDE_generic-qmi-wwan) is not set$/\1=y/' .config
-  env FORCE_UNSAFE_CONFIGURE=1 make defconfig
-  grep -E 'INCLUDE_.*qmi-wwan|kmod-qmi_wwan_|kmod-usb-net-(qmi-wwan|rndis)' .config
-  # END::
-}
 
 fail(){ echo "错误 $*" >&2; exit 1; }
 has(){ [[ " ${ADD[*]} " == *" $1 "* ]]; }
@@ -49,7 +44,13 @@ check_config(){
             fail "无法取消 $pkg，可能被其他包强制依赖"
         fi
     done
-    if ! has qmodem && grep -Eq '^CONFIG_(FEED_qmodem|PACKAGE_(luci-app-)?qmodem([-_][^=]*)?)=[ym]$' .config; then
+    if has qmodem; then
+        # 同名内置包也能满足 .config，另检查 LEDE 实际选中的源码。
+        for pkg in "${QMI_DRIVERS[@]}"; do
+            grep -Fxq "Source-Makefile: package/feeds/qmodem/$pkg/Makefile" tmp/.packageinfo ||
+                fail "$MODEL 未选中 QModem 的 $pkg，请检查 feeds 覆盖结果"
+        done
+    elif grep -Eq '^CONFIG_(FEED_qmodem|PACKAGE_(luci-app-)?qmodem([-_][^=]*)?)=[ym]$' .config; then
         fail "$MODEL 意外启用了 QModem"
     fi
 }
@@ -57,6 +58,9 @@ check_config(){
 open_tree(){
     MODE=${1:-}
     DEVICE="CONFIG_TARGET_${BOARD}_${SUBTARGET}_DEVICE_${PROFILE}"
+    if has qmodem; then
+        OPTIONS+=(CONFIG_PACKAGE_qmodem_INCLUDE_vendor-qmi-wwan=y)
+    fi
     (( $# <= 1 )) || fail "用法 bash ${0##*/} [--config-only|--print-seed]"
     case $MODE in
         --print-seed) seed; exit 0 ;;
@@ -121,6 +125,22 @@ install_openclash_assets(){
     install -Dm755 "$tmp/clash" "$1/clash_meta"
 }
 
+configure_qmodem_feed(){
+    local dir=feeds/qmodem location=feeds/qmodem.tmp/location backup
+    # LEDE 换源时会删除旧目录，缺少 location 时又可能拉取旧 origin。
+    # 在更新前保留旧仓库及其本地改动，同一来源继续增量更新。
+    if [[ -e $dir || -L $dir ]]; then
+        [[ ! -L $dir && -d $dir/.git ]] || fail "$dir 不是独立 Git 仓库，未覆盖"
+        if [[ $(git -C "$dir" config --get remote.origin.url) != "$QMODEM_URL" ||
+              ( -s $location && $(<"$location") != "$QMODEM_URL" ) ]]; then
+            backup=$(mktemp -d .git/qmodem-backup.XXXXXXXX)
+            mv -- "$dir" "$backup/"
+            echo "原 QModem 仓库已保留在 $TREE/$backup/qmodem"
+        fi
+    fi
+    printf '\nsrc-git qmodem %s\n' "$QMODEM_URL" >> feeds.conf
+}
+
 configure(){
     git pull --ff-only origin master
     git log -1 --format='LEDE %h %cs %s'
@@ -129,9 +149,9 @@ configure(){
     rm -f .config .config.old
     # 只清除已安装的链接，保留各 feed 的 Git 仓库供增量更新。
     ./scripts/feeds uninstall -a
-    sed -E '/^[[:space:]]*src-[^[:space:]]+[[:space:]]+qmodem([[:space:]]|$)/d' feeds.conf.default > feeds.conf
+    sed -E '/^[[:space:]]*src-[^[:space:]]+([[:space:]]+--[^[:space:]]+)*[[:space:]]+qmodem([[:space:]]|$)/d' feeds.conf.default > feeds.conf
     if has qmodem; then
-        printf '\nsrc-git qmodem https://github.com/FUjr/QModem\n' >> feeds.conf
+        configure_qmodem_feed
     fi
     # 上次替换的插件不能阻塞 LuCI 仓库更新。
     if [[ -f .git/openclash-overlay && -d feeds/luci/.git ]]; then
@@ -144,6 +164,10 @@ configure(){
     ./scripts/feeds update -a
     if has luci-app-openclash; then install_openclash; fi
     ./scripts/feeds install -a
+    if has qmodem; then
+        # 仅覆盖 USB QMI 厂商驱动，其他同名包仍使用 LEDE 的版本。
+        ./scripts/feeds install -f -p qmodem "${QMI_DRIVERS[@]}"
+    fi
 
     seed > .config
     make defconfig

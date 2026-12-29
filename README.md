@@ -20,7 +20,11 @@ JOBS=8 bash build_rpi4.sh          # 用 8 个并行任务编译
 
 各设备独立保存源码、配置、工具链和编译结果。新建工作目录通过软链接共用 `openwrt_script/dl/` 下载缓存，已有的本地 `dl/` 保持原样。
 
-脚本根据设备和软件包选项生成 `.config`。公共软件包在 `common.sh` 的 `ADD` 和 `DROP` 中维护。设备专属配置写在对应的入口脚本里，H29K 的无线设置和 AIC8800 SDIO 补丁只在 `build_h29k.sh` 中处理。
+脚本根据设备和软件包选项生成 `.config`。公共软件包在 `common.sh` 的 `ADD` 和 `DROP` 中维护。设备专属配置写在对应的入口脚本里。完整构建 H29K 时，`build_h29k.sh` 设置无线模板，并在 AIC8800 解包、打完上游补丁后调用 [h29k/h29k-sdio.sh](h29k/h29k-sdio.sh) 检查 SDIO 驱动。仓库脚本使用 Bash 和 awk，LEDE 自身的编译依赖仍需安装。
+
+H29K 和树莓派 4 暂用 [im-zhou/QModem](https://github.com/im-zhou/QModem)。要切回上游，在 `common.sh` 中注释当前的 `QMODEM_URL`，再取消上一行的注释。换源时脚本将旧仓库连同本地改动移到对应 LEDE 目录的 `.git/qmodem-backup.*/qmodem/`，并打印实际路径。同一来源的后续构建继续增量更新。
+
+H29K 和树莓派 4 使用 QModem 提供的移远、广和通和 SIMCom USB QMI 驱动，覆盖 LEDE 同名包。完整构建和 `--config-only` 都会检查这三个驱动是否启用，以及 LEDE 是否选中了 QModem 的源码。x86-64、PCIe MHI 和 NSS 的选择保持不变。
 
 三种固件都启用独立的 `dmesg` 并关闭 BusyBox 同名命令。刷机后运行 `dmesg --version` 应看到 `util-linux`。
 

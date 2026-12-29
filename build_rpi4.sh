@@ -107,7 +107,6 @@ fix_bcm2712_dts(){
 open_tree "$@"
 restore_legacy_mcu1
 configure prepare_rpi4_packages
-disable_vendor_driver
 fix_bcm2712_dts
 # 板载 Wi-Fi 可能晚于 netifd 就绪，注册 PHY 后再恢复启动失败的 radio0。
 hotplug=etc/hotplug.d/ieee80211/20-brcmfmac-radio0
