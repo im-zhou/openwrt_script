@@ -1,0 +1,13 @@
+--- a/root/usr/share/rpcd/ucode/bluetooth.uc
++++ b/root/usr/share/rpcd/ucode/bluetooth.uc
+@@ -240,8 +240,8 @@
+ 					return { success: false, error: 'MAC address required in data object.' };
+ 				}
+ 
+-				if (volume == null) {
+-					return { success: false, error: 'Volume required in data object.' };
++				if (type(volume) !== 'int' || volume < 0 || volume > 127) {
++					return { success: false, error: 'Volume must be an integer from 0 to 127.' };
+ 				}
+ 
+ 				const bluealsa_mac = replace(mac, /:/g, '_');

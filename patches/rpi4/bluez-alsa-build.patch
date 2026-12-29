@@ -1,0 +1,11 @@
+--- a/Makefile
++++ b/Makefile
+@@ -20,6 +20,8 @@
+ PKG_LICENSE_FILES:=LICENSE
+ 
+ PKG_FIXUP:=autoreconf
++# configure requires gdbus-codegen on the build host.
++PKG_BUILD_DEPENDS:=glib2/host
+ PKG_INSTALL:=1
+ PKG_BUILD_PARALLEL:=1
+ 

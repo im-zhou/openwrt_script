@@ -24,11 +24,17 @@ JOBS=8 bash build_rpi4.sh          # 用 8 个并行任务编译
 
 三种固件都启用独立的 `dmesg` 并关闭 BusyBox 同名命令。刷机后运行 `dmesg --version` 应看到 `util-linux`。
 
+## 树莓派 4 USB 蓝牙
+
+`bash build_rpi4.sh` 会将 [LuCI 蓝牙管理页](https://github.com/sbwml/luci-app-bluetooth)和简体中文翻译编入固件。刷机后，插入支持的 USB 蓝牙适配器，在 **服务 → 蓝牙** 中扫描、配对和连接设备。若页面找不到适配器，可在路由器上运行 `bluetoothctl list`，检查 BlueZ 是否识别到控制器。板载蓝牙和 GPIO 串口沿用 LEDE 默认设置。
+
+首次配置会将插件、[Expect](https://github.com/sbwml/package_new_expect) 和 [BlueALSA](https://github.com/sbwml/package_new_bluez-alsa) 的固定版本下载到 `lede-rpi4/package/`，后续构建复用这些目录。脚本会为 BlueALSA 补上构建工具依赖，并将蓝牙音量参数限制为 0 到 127 的整数。
+
 ## 树莓派 4 设备树补丁
 
-树莓派 4 的内核构建也会编译 BCM2712 设备树。完整构建 Linux 6.18 时，`rpi4.sh` 在 LEDE 准备好内核源码后检查定时器中误放的 `iommus` 和重复的 `v3d` 标签。发现问题时，脚本会在当前内核构建目录应用 [设备树补丁](patches/rpi4/999-z-bcm2712-hvs-v3d.patch)。上游已修复或本地已应用时会跳过。如果仍有冲突但补丁不匹配，脚本会停止并打印源码目录。
+树莓派 4 的内核构建也会编译 BCM2712 设备树。完整构建 Linux 6.18 时，`build_rpi4.sh` 在 LEDE 准备好内核源码后检查定时器中误放的 `iommus` 和重复的 `v3d` 标签。发现问题时，脚本会在当前内核构建目录应用 [设备树补丁](patches/rpi4/999-z-bcm2712-hvs-v3d.patch)。上游已修复或本地已应用时会跳过。如果仍有冲突但补丁不匹配，脚本会停止并打印源码目录。
 
-直接运行 `bash rpi4.sh` 即可。如果之前手动把同名补丁复制到了 `lede-rpi4/target/linux/bcm27xx/patches-6.18/`，建议移走自己复制的那份，否则上游修复后 LEDE 仍会在脚本检查前尝试应用它。
+直接运行 `bash build_rpi4.sh` 即可。如果之前手动把同名补丁复制到了 `lede-rpi4/target/linux/bcm27xx/patches-6.18/`，建议移走自己复制的那份，否则上游修复后 LEDE 仍会在脚本检查前尝试应用它。
 
 ## 保留配置升级固件
 
