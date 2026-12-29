@@ -5,7 +5,7 @@ source "$(dirname -- "$0")/common.sh"
 MODEL=rpi4
 BOARD=bcm27xx SUBTARGET=bcm2711 PROFILE=rpi-4
 ARCH=aarch64 NAME=RPi4
-OPTIONS+=(CONFIG_TARGET_ROOTFS_PARTSIZE=256 "${DISK_IMAGES[@]}")
+OPTIONS+=(CONFIG_TARGET_ROOTFS_PARTSIZE=512 "${DISK_IMAGES[@]}")
 ADD+=(kmod-aic8800-usb-mcu1 kmod-usb-net-rtl8152 usb-modeswitch
       kmod-btusb bluez-daemon bluez-utils bluez-utils-extra
       luci-app-gost luci-app-vnstat2 luci-proto-wireguard htop "${QMODEM[@]}")

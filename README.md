@@ -6,16 +6,16 @@
 
 | 设备 | 编译命令 | QModem 和短信 | 镜像目录 |
 | --- | --- | --- | --- |
-| H29K | `bash h29k.sh` | 启用 | `lede-h29k/bin/targets/rockchip/armv8/` |
-| 树莓派 4 | `bash rpi4.sh` | 启用 | `lede-rpi4/bin/targets/bcm27xx/bcm2711/` |
-| x86-64 | `bash x86op.sh` | 关闭 | `lede-x86/bin/targets/x86/64/` |
+| H29K | `bash build_h29k.sh` | 启用 | `lede-h29k/bin/targets/rockchip/armv8/` |
+| 树莓派 4 | `bash build_rpi4.sh` | 启用 | `lede-rpi4/bin/targets/bcm27xx/bcm2711/` |
+| x86-64 | `bash build_x86op.sh` | 关闭 | `lede-x86/bin/targets/x86/64/` |
 
 三个脚本支持相同的选项。以树莓派 4 为例，默认使用全部可用的 CPU 线程编译。
 
 ```bash
-bash rpi4.sh --print-seed    # 离线查看配置
-bash rpi4.sh --config-only   # 联网更新源码和 feeds，生成并检查 .config
-JOBS=8 bash rpi4.sh          # 用 8 个并行任务编译
+bash build_rpi4.sh --print-seed    # 离线查看配置
+bash build_rpi4.sh --config-only   # 联网更新源码和 feeds，生成并检查 .config
+JOBS=8 bash build_rpi4.sh          # 用 8 个并行任务编译
 ```
 
 各设备独立保存源码、配置、工具链和编译结果。新建工作目录通过软链接共用 `openwrt_script/dl/` 下载缓存，已有的本地 `dl/` 保持原样。
