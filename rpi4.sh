@@ -32,6 +32,42 @@ install_legacy_mcu1(){
     echo "[RPi4 AIC8800] 已选用 legacy MCU1 USB 驱动和配套固件"
 }
 
+fix_bcm2712_dts(){
+    local fix="$ROOT/patches/rpi4/999-z-bcm2712-hvs-v3d.patch"
+    local linux dts problems
+    linux=$(make -s --no-print-directory -C "target/linux/$BOARD" \
+        TOPDIR="$PWD" TARGET_BUILD=1 val.LINUX_DIR)
+    [[ $linux == "$PWD"/build_dir/*/linux-"${BOARD}_${SUBTARGET}"/linux-* ]] ||
+        fail "无法确定 RPi4 内核目录 $linux"
+    [[ ${linux##*/} == linux-6.18.* ]] || return 0
+
+    # RPi4 的 dtbs 目标也编译 BCM2712。检查 LEDE 打完补丁后的实际源码。
+    make target/linux/prepare
+    dts="$linux/arch/arm64/boot/dts/broadcom"
+    local -a files=("$dts/bcm2712.dtsi")
+    if [[ -f $dts/bcm2712-ds.dtsi ]]; then files+=("$dts/bcm2712-ds.dtsi"); fi
+    problems=$(awk '
+        /^[[:space:]]*timer[[:space:]]*\{/ { timer = 1 }
+        timer && /^[[:space:]]*iommus[[:space:]]*=/ { bad_timer = 1 }
+        /^[[:space:]]*\};/ { timer = 0 }
+        /^[[:space:]]*v3d:/ { v3d++ }
+        END {
+            if (bad_timer) printf "定时器中误放 iommus"
+            if (v3d > 1) printf "%s重复的 v3d 标签", (bad_timer ? "、" : "")
+        }
+    ' "${files[@]}")
+    if [[ -z $problems ]]; then
+        echo "[RPi4 BCM2712] 未发现定时器或 V3D 冲突，跳过补丁"
+        return 0
+    fi
+
+    # git apply 会先检查整个补丁，避免上下文变化时只改了一半。
+    [[ -s $fix ]] || fail "缺少 $fix"
+    git apply --directory="${linux#"$PWD"/}" "$fix" ||
+        fail "BCM2712 仍有问题 ($problems)，补丁与当前源码不匹配，请检查 $dts"
+    echo "[RPi4 BCM2712] 已修复 HVS IOMMU 和重复的 V3D 节点"
+}
+
 open_tree "$@"
 
 # 更新上游前撤销上次的替换，保留用户手动改过的文件。
@@ -51,4 +87,5 @@ elif [[ ! -f $installed && -f $cleaned ]]; then
     rm -f -- "$cleaned"
 fi
 disable_vendor_driver
+fix_bcm2712_dts
 compile
