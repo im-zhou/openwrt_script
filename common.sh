@@ -8,7 +8,7 @@ APP=feeds/luci/applications/luci-app-openclash
 ADD=(
     firewall4 luci-app-openclash luci-app-diskman luci-app-ttyd luci-theme-argon
     bash dmesg luci-proto-relay luci-proto-gre 6in4 xl2tpd ppp-mod-pppol2tp
-    kmod-tcp-bbr openssh-sftp-server aria2 rsync wget-ssl bind-dig vnstat2
+    kmod-tcp-bbr openssh-sftp-server aria2 rsync wget-ssl bind-dig vnstat2 iperf3 sudo
     gdisk fdisk resize2fs tune2fs xz xz-utils
 )
 DROP=(
