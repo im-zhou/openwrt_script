@@ -3,6 +3,7 @@ set -euo pipefail
 source "$(dirname -- "$0")/common.sh"
 
 MODEL=rpi4
+RPI4_DIR="$ROOT/$MODEL"
 BOARD=bcm27xx SUBTARGET=bcm2711 PROFILE=rpi-4
 ARCH=aarch64 NAME=RPi4
 OPTIONS+=(CONFIG_TARGET_ROOTFS_PARTSIZE=512 CONFIG_LUCI_LANG_zh_Hans=y "${DISK_IMAGES[@]}")
@@ -25,10 +26,13 @@ restore_legacy_mcu1(){
 }
 
 install_mcu1(){
-    local src="$ROOT/aic8800-usb-mcu1" dst=package/kernel/aic8800-usb-mcu1
+    local src="$RPI4_DIR/packages/aic8800-usb-mcu1" dst=package/kernel/aic8800-usb-mcu1
     [[ -s $src/Makefile && -s $src/patches/100-openwrt-compat.patch ]] ||
         fail "MCU1 软件包不完整，请检查 $src"
-    if [[ -e $dst || -L $dst ]]; then
+    # 只迁移旧目录布局留下的失效链接。
+    if [[ -L $dst && ! -e $dst && $(readlink -m -- "$dst") == "$ROOT/aic8800-usb-mcu1" ]]; then
+        ln -sfnT "$src" "$dst"
+    elif [[ -e $dst || -L $dst ]]; then
         [[ $dst -ef $src ]] || fail "$dst 已存在并指向其他位置，未覆盖"
     else
         ln -s "$src" "$dst"
@@ -49,7 +53,7 @@ install_bluetooth_pkg(){
         git -C "$dst" checkout --detach "$rev"
     fi
     if [[ -n $fix ]]; then
-        fix="$ROOT/patches/rpi4/$fix"
+        fix="$RPI4_DIR/patches/$fix"
         git -C "$dst" apply --reverse --check "$fix" 2>/dev/null ||
             git -C "$dst" apply "$fix" || fail "$dst 无法应用 $fix"
     fi
@@ -65,7 +69,7 @@ prepare_rpi4_packages(){
 }
 
 fix_bcm2712_dts(){
-    local fix="$ROOT/patches/rpi4/999-z-bcm2712-hvs-v3d.patch"
+    local fix="$RPI4_DIR/patches/999-z-bcm2712-hvs-v3d.patch"
     local linux dts problems
     linux=$(make -s --no-print-directory -C "target/linux/$BOARD" \
         TOPDIR="$PWD" TARGET_BUILD=1 val.LINUX_DIR)
@@ -105,4 +109,7 @@ restore_legacy_mcu1
 configure prepare_rpi4_packages
 disable_vendor_driver
 fix_bcm2712_dts
+# 板载 Wi-Fi 可能晚于 netifd 就绪，注册 PHY 后再恢复启动失败的 radio0。
+hotplug=etc/hotplug.d/ieee80211/20-brcmfmac-radio0
+install -Dm755 "$RPI4_DIR/rootfs/$hotplug" "files/$hotplug"
 compile

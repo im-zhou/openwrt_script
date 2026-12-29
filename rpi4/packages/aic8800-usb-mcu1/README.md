@@ -89,7 +89,14 @@ LEDE 原包使用的 Radxa 源码主要用于现有 PCIe、SDIO 和较新的 USB
     cd lede-rpi4
     pkg=package/kernel/aic8800-usb-mcu1
     test -s .config
-    test "$pkg" -ef ../aic8800-usb-mcu1
+    src="$PWD/../rpi4/packages/aic8800-usb-mcu1"
+    test -s "$src/Makefile"
+    if [[ -L $pkg && ! -e $pkg && $(readlink -m "$pkg") == "$(readlink -m ../aic8800-usb-mcu1)" ]]; then
+        ln -sfnT "$src" "$pkg"
+    elif [[ ! -e $pkg && ! -L $pkg ]]; then
+        ln -s "$src" "$pkg"
+    fi
+    test "$pkg" -ef "$src"
     make defconfig
     grep -E '^CONFIG_PACKAGE_kmod-aic8800-usb-mcu1=[ym]$' .config
     make "$pkg/clean"
@@ -98,7 +105,7 @@ LEDE 原包使用的 Radxa 源码主要用于现有 PCIe、SDIO 和较新的 USB
 )
 ```
 
-`make defconfig` 会根据现有 `.config` 补齐包依赖。若包目录缺失，在 `lede-rpi4` 里执行 `ln -s ../../../aic8800-usb-mcu1 package/kernel/aic8800-usb-mcu1` 后重试。若目录已经存在但指向其他位置，先核对本地修改。若配置检查未通过，请用 `make menuconfig` 检查包选择。
+`make defconfig` 会根据现有 `.config` 补齐包依赖。以上命令会创建缺失的包链接，或更新指向旧版目录的失效链接。若目录已经存在但指向其他位置，先核对本地修改。若配置检查未通过，请用 `make menuconfig` 检查包选择。
 
 给现有系统升级内核模块时，请使用编译当前固件的同一份 LEDE 源码和内核配置，确认内核 ABI 匹配。首次配置可在仓库根目录运行 `bash build_rpi4.sh --config-only`，该命令会更新 LEDE 和 feeds 并重新生成 `.config`。完整构建使用 `bash build_rpi4.sh`。
 
