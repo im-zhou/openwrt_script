@@ -1,6 +1,6 @@
-# OpenWrt AIC8800D80 legacy MCU1 USB 驱动适配
+# AIC8800 USB MCU1 独立软件包
 
-本目录用于在 `coolsnowwolf/lede` 的 `package/kernel/aic8800` 中，将 USB 驱动和 USB 固件替换为支持 legacy MCU1 的版本，同时保留原有 PCIe、SDIO 驱动来源。
+适用于 chip_mcu_id=1 的 AIC8800D80 USB 设备。原版 PCIe 和 SDIO 驱动仍由 LEDE 提供。
 
 ## 问题原因
 
@@ -41,9 +41,9 @@ LEDE 原包使用的 Radxa 源码主要用于现有 PCIe、SDIO 和较新的 USB
   - USB 固件统一安装到 `/lib/firmware/aic8800/usb/`，不再按芯片建立子目录。
   - USB 模块编译为 `aic8800_usb_fdrv.ko`，并隔离与 SDIO 驱动重复的导出符号。
 
-- `100-legacy-mcu1-openwrt-compat.patch`
+- `patches/100-openwrt-compat.patch`
   - 增加 OpenWrt/Linux 内核兼容修改。
-  - 修正 USB 与 SDIO 同时编译时的符号冲突。
+  - 在原有条件上兼容 OpenWrt 的 cfg80211 接口，避免重复声明 radio_idx 和 link_id。
   - 将 USB 驱动默认固件路径改为 `/lib/firmware/aic8800/usb`。
   - 删除驱动读取固件时自动追加芯片子目录的逻辑。
   - 关闭大量不影响运行的启动信息日志。
@@ -64,52 +64,20 @@ LEDE 原包使用的 Radxa 源码主要用于现有 PCIe、SDIO 和较新的 USB
 
 固件打开失败、USB 异常、内存分配失败、命令超时以及其他 `LOGERROR` 仍然保留。USB 线程绑核成功时不再打印，绑核失败时仍会输出一条错误信息。
 
-## 替换方法
+## 配置和单独编译
 
-假设 LEDE 源码目录为 `lede`，将本目录中的两个文件复制到原包目录：
+在脚本仓库根目录运行以下命令。第一条会按 RPi4 的配置更新 LEDE 和 feeds 并重新生成 .config。
 
-```bash
-cp aic8800-legacy-mcu1/Makefile \
-  lede/package/kernel/aic8800/Makefile
+    bash rpi4.sh --config-only
+    cd lede-rpi4
+    make package/kernel/aic8800-usb-mcu1/clean
+    make package/kernel/aic8800-usb-mcu1/compile -j1 V=s
 
-cp aic8800-legacy-mcu1/100-legacy-mcu1-openwrt-compat.patch \
-  lede/package/kernel/aic8800/100-legacy-mcu1-openwrt-compat.patch
-```
+完整构建在仓库根目录运行 bash rpi4.sh。脚本在 package/kernel 下创建同名软链接。旧版本覆盖过的文件通过校验后会自动恢复。若校验失败，请先检查旧包目录中的本地修改。
 
-补丁由 `Makefile` 的 `Build/Prepare` 自动应用，不要再手动执行 `git apply` 或 `patch`，否则会重复应用。
+手动接入其他 LEDE 树时，将整个 aic8800-usb-mcu1 目录复制或链接到 package/kernel/ 下。通过 make menuconfig 取消原版 kmod-aic8800-usb 和 aic8800-usb-firmware，再选择 kmod-aic8800-usb-mcu1。配套的 aic8800-usb-mcu1-firmware 会自动选中。两套 USB 包不能同时安装。
 
-进入 LEDE 目录后确认选择 USB 驱动：
-
-```bash
-cd lede
-make menuconfig
-```
-
-对应软件包为：
-
-```text
-kmod-aic8800-usb
-aic8800-usb-firmware
-```
-
-选择 `kmod-aic8800-usb` 后，固件包会作为依赖自动选中。
-
-## 清理和重新编译
-
-替换 Makefile 或补丁后必须先清理旧的构建目录，使 `Build/Prepare` 重新解压源码并应用新补丁：
-
-```bash
-make package/kernel/aic8800/clean
-make package/kernel/aic8800/compile V=s -j1
-```
-
-确认单线程编译正常后，可以恢复并行编译：
-
-```bash
-make package/kernel/aic8800/compile V=s -j"$(nproc)"
-```
-
-如果直接编译完整固件，同样建议先执行包级清理，再运行原来的固件编译命令。
+补丁由 LEDE 自动应用。procd/aic8800 保留为可选示例，不随驱动自动安装。
 
 ## 验证
 

@@ -1,6 +1,6 @@
 # LEDE 固件构建
 
-在已安装 LEDE 编译依赖的 Linux 环境中进入 `openwrt_script`，按设备选择一条命令。各入口共用 `common.sh`，树莓派 4 还需要项目中的 `aic8800-legacy-mcu1/` 和 `patches/rpi4/`。
+在已安装 LEDE 编译依赖的 Linux 环境中进入 `openwrt_script`，按设备选择一条命令。各入口共用 `common.sh`，树莓派 4 还需要项目中的 [aic8800-usb-mcu1/](aic8800-usb-mcu1/) 和 `patches/rpi4/`。
 
 三种固件的默认 LAN 地址均为 **`192.168.105.1`**，由 `common.sh` 中的 `LAN_IP` 统一设置。
 

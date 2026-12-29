@@ -1,3 +1,5 @@
 *.sh text eol=lf
 # Unified diff context lines start with a space, including blank lines.
 patches/rpi4/*.patch text eol=lf -whitespace
+aic8800-usb-mcu1/Makefile text eol=lf
+aic8800-usb-mcu1/patches/*.patch text eol=lf -whitespace

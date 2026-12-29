@@ -1,3 +1,14 @@
+--- a/drivers/aic8800/aic8800_fdrv/Makefile
++++ b/drivers/aic8800/aic8800_fdrv/Makefile
+@@ -5,7 +5,7 @@
+ RWNX_VERS_NUM := 6.4.3.0
+ 
+ CONFIG_AIC8800_WLAN_SUPPORT = m
+-MODULE_NAME = aic8800_fdrv
++MODULE_NAME = aic8800_usb_fdrv
+ CONFIG_COUNTRY_CODE = "00"
+ 
+ # Support of bootrom start
 diff --git a/drivers/aic8800/aic8800_fdrv/aic_priv_cmd.c b/drivers/aic8800/aic8800_fdrv/aic_priv_cmd.c
 index 14f5904..5b34e85 100644
 --- a/drivers/aic8800/aic8800_fdrv/aic_priv_cmd.c
@@ -216,7 +227,7 @@ index c25171b..07f30d6 100644
  #if 0
          if(kthread_should_stop()) {
 diff --git a/drivers/aic8800/aic8800_fdrv/rwnx_main.c b/drivers/aic8800/aic8800_fdrv/rwnx_main.c
-index 594e4f9..f5b6839 100644
+index 594e4f9..0e58c84 100644
 --- a/drivers/aic8800/aic8800_fdrv/rwnx_main.c
 +++ b/drivers/aic8800/aic8800_fdrv/rwnx_main.c
 @@ -1110,7 +1110,7 @@ static void rwnx_csa_finish(struct work_struct *ws)
@@ -357,20 +368,23 @@ index 594e4f9..f5b6839 100644
  int radio_idx,
  #endif
                                        enum nl80211_tx_power_setting type, int mbm)
-@@ -4616,6 +4620,12 @@ int radio_idx,
+@@ -4611,11 +4615,11 @@ static int rwnx_cfg80211_get_tx_power(struct wiphy *wiphy,
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 8, 0)
+  struct wireless_dev *wdev,
  #endif
- #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 14, 0)
- unsigned int link_id,
-+#endif
+-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+-int radio_idx,
 +#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)) || defined(BUILD_OPENWRT)
 + int radio_idx,
-+#endif
+ #endif
+-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 14, 0)
+-unsigned int link_id,
 +#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 14, 0)) || defined(BUILD_OPENWRT)
 + unsigned int link_id,
  #endif
  	int *mbm)
  {
-@@ -5009,7 +5019,7 @@ static int rwnx_cfg80211_get_channel(struct wiphy *wiphy,
+@@ -5009,7 +5013,7 @@ static int rwnx_cfg80211_get_channel(struct wiphy *wiphy,
      if (rwnx_vif->vif_index == rwnx_hw->monitor_vif)
      {
          //retrieve channel from firmware
@@ -379,7 +393,7 @@ index 594e4f9..f5b6839 100644
          rwnx_cfg80211_set_monitor_channel(wiphy, wdev->netdev, NULL);
  #else
          rwnx_cfg80211_set_monitor_channel(wiphy, NULL);
-@@ -5097,6 +5107,7 @@ static int rwnx_cfg80211_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
+@@ -5097,6 +5101,7 @@ static int rwnx_cfg80211_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
      switch (RWNX_VIF_TYPE(rwnx_vif)) {
          case NL80211_IFTYPE_AP_VLAN:
              rwnx_vif = rwnx_vif->ap_vlan.master;
@@ -387,7 +401,7 @@ index 594e4f9..f5b6839 100644
          case NL80211_IFTYPE_AP:
          case NL80211_IFTYPE_P2P_GO:
          case NL80211_IFTYPE_MESH_POINT:
-@@ -5207,7 +5218,7 @@ int rwnx_cfg80211_start_radar_detection(struct wiphy *wiphy,
+@@ -5207,7 +5212,7 @@ int rwnx_cfg80211_start_radar_detection(struct wiphy *wiphy,
                                      #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 15, 0))
                                          , u32 cac_time_ms
                                      #endif
@@ -396,7 +410,7 @@ index 594e4f9..f5b6839 100644
                                          , int link_id
  #endif
                                          )
-@@ -5361,7 +5372,7 @@ int rwnx_cfg80211_channel_switch(struct wiphy *wiphy,
+@@ -5361,7 +5366,7 @@ int rwnx_cfg80211_channel_switch(struct wiphy *wiphy,
          goto end;
      } else {
          INIT_WORK(&csa->work, rwnx_csa_finish);
@@ -405,7 +419,7 @@ index 594e4f9..f5b6839 100644
  	cfg80211_ch_switch_started_notify(dev, &csa->chandef, 0, params->count, false);
  #elif LINUX_VERSION_CODE >= HIGH_KERNEL_VERSION4
  	cfg80211_ch_switch_started_notify(dev, &csa->chandef, 0, params->count, false, 0);
-@@ -5934,6 +5945,7 @@ int rwnx_fill_station_info(struct rwnx_sta *sta, struct rwnx_vif *vif,
+@@ -5934,6 +5939,7 @@ int rwnx_fill_station_info(struct rwnx_sta *sta, struct rwnx_vif *vif,
  #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)
  	case FORMATMOD_HE_MU:
  		sinfo->rxrate.he_ru_alloc = rx_vect1->he.ru_size;
@@ -413,7 +427,7 @@ index 594e4f9..f5b6839 100644
  	case FORMATMOD_HE_SU:
  	case FORMATMOD_HE_ER:
  		sinfo->rxrate.flags = RATE_INFO_FLAGS_HE_MCS;
-@@ -9460,7 +9472,7 @@ void rwnx_cfg80211_deinit(struct rwnx_hw *rwnx_hw)
+@@ -9460,7 +9466,7 @@ void rwnx_cfg80211_deinit(struct rwnx_hw *rwnx_hw)
  
  #ifdef CONFIG_DYNAMIC_PWR
  	if(timer_pending(&rwnx_hw->pwrloss_timer)){
@@ -422,7 +436,7 @@ index 594e4f9..f5b6839 100644
  		timer_delete_sync(&rwnx_hw->pwrloss_timer);
  #else
  		del_timer_sync(&rwnx_hw->pwrloss_timer);
-@@ -9470,7 +9482,7 @@ void rwnx_cfg80211_deinit(struct rwnx_hw *rwnx_hw)
+@@ -9470,7 +9476,7 @@ void rwnx_cfg80211_deinit(struct rwnx_hw *rwnx_hw)
  #endif
  #ifdef CONFIG_TEMP_CONTROL
  		if(timer_pending(&rwnx_hw->tc_timer)){
@@ -431,7 +445,7 @@ index 594e4f9..f5b6839 100644
  			timer_delete_sync(&rwnx_hw->tc_timer);
  #else
  			del_timer_sync(&rwnx_hw->tc_timer);
-@@ -9485,7 +9497,7 @@ void rwnx_cfg80211_deinit(struct rwnx_hw *rwnx_hw)
+@@ -9485,7 +9491,7 @@ void rwnx_cfg80211_deinit(struct rwnx_hw *rwnx_hw)
          list_for_each_entry(defrag_ctrl, &rwnx_hw->defrag_list, list) {
              list_del_init(&defrag_ctrl->list);
              if (timer_pending(&defrag_ctrl->defrag_timer)) {
@@ -440,7 +454,7 @@ index 594e4f9..f5b6839 100644
                  timer_delete_sync(&defrag_ctrl->defrag_timer);
  #else
                  del_timer_sync(&defrag_ctrl->defrag_timer);
-@@ -9606,7 +9618,7 @@ module_param(wifi_mac_addr,charp, 0);
+@@ -9606,7 +9612,7 @@ module_param(wifi_mac_addr,charp, 0);
  MODULE_PARM_DESC(wifi_mac_addr, "Configures mac addr.");
  module_init(rwnx_mod_init);
  module_exit(rwnx_mod_exit);
